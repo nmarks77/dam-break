@@ -1,0 +1,26 @@
+101 ICON "dam.ico"
+211 RCDATA "mesh.cso"
+212 RCDATA "path.cso"
+213 RCDATA "guides.cso"
+1 VERSIONINFO
+ FILEVERSION 2,6,0,0
+ PRODUCTVERSION 2,6,0,0
+ FILEOS 0x40004
+ FILETYPE 0x1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "Dam Break - Light Lab\0"
+   VALUE "FileVersion", "2.6\0"
+   VALUE "OriginalFilename", "DamBreak.exe\0"
+   VALUE "ProductName", "Dam Break\0"
+   VALUE "ProductVersion", "2.6\0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
