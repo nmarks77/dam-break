@@ -37,6 +37,7 @@ void pressureShape(Grid& g, int resolution) {
 struct State {
     Grid g{};
     bool turbo=false;
+    float fall=0.f;  // speed gained from gravity in the last step
     float4 *p=nullptr, *v=nullptr, *nextP=nullptr, *nextV=nullptr;
     float4 *foamP=nullptr, *foamV=nullptr;
     int2 *ranges=nullptr;
@@ -154,8 +155,10 @@ DEV void moveMarker(const Grid& g,const Forces& f,float4& p,float4& v) {
     }
     if(p.y<1.2f*g.unit) {v.x*=.988f;v.z*=.988f;}
     if(fminf(p.z,46.f-p.z)<g.unit) {v.x*=.991f;v.y*=.991f;}
-    v.y-=f.gravity*f.dt;
+    // Move with the projected velocity. Gravity joins afterwards, so that the
+    // pressure solve cancels it before it can push resting water downwards.
     p=bounded(make_float4(p.x+f.dt*v.x,p.y+f.dt*v.y,p.z+f.dt*v.z,p.w),g.low);
+    v.y-=f.gravity*f.dt;
 }
 
 DEV void insertBin(const Grid& g,u32* bins,float4 p,float3 jitter,int out){
@@ -375,14 +378,27 @@ DEV float avgVelocity(float2 a,float2 b) {return .5f*(a.x+a.y+b.x+b.y);}
 
 // Reproject the visible surface with the same staggered velocity field
 // used for particle transfer. The first component in each face pair is
-// the local average of the velocities that *moved* the markers this step.
+// the local average of the velocities that *moved* the markers this step,
+// plus one step of gravity on the vertical faces. Take that back out here.
 // The pressure delta in the second component affects the next step.
 constexpr int motionX=200,motionY=104,motionZ=92;
 DEV unsigned short velocityHalf(float value) {
     return __half_as_ushort(__float2half_rn(isfinite(value)?clip(value,-216.f,216.f):0.f));
 }
+DEV float gatherFall(const Grid& g,const float2* pair,float x,float y,float z,float fall) {
+    int ix=int(x),iy=int(y),iz=int(z);
+    float fx=x-ix,fy=y-iy,fz=z-iz,v=0.f;
+    int i=ix+g.row*iy+g.plane*iz;
+    #pragma unroll
+    for(int k=0;k<8;k++){
+        float w=((k&1)?fx:1-fx)*((k&2)?fy:1-fy)*((k&4)?fz:1-fz);
+        float a=pair[i+(k&1)+((k&2)?g.row:0)+((k&4)?g.plane:0)].x;
+        if(a!=0.f)v+=(a+fall)*w; // faces without markers hold exactly zero
+    }
+    return v;
+}
 __global__ void exportVelocity(Grid g, const float2* __restrict__ pair,
-                               const float4* __restrict__ base,
+                               const float4* __restrict__ base, float fall,
                                unsigned char* __restrict__ out, size_t pitch) {
     const int i=blockIdx.x*blockDim.x+threadIdx.x;
     const int j=blockIdx.y*blockDim.y+threadIdx.y,k=blockIdx.z;
@@ -392,7 +408,7 @@ __global__ void exportVelocity(Grid g, const float2* __restrict__ pair,
     float r=g.gridScale*.25f;
     float x=(i+.5f)*r+.5f,y=(j+.5f)*r+.5f,z=(k+.5f)*r+.5f;
     float vx=gather(g,pair,x+.5f,y,z).x;
-    float vy=gather(g,pair+g.cells,x,y+.5f,z).x;
+    float vy=gatherFall(g,pair+g.cells,x,y+.5f,z,fall);
     float vz=gather(g,pair+2*g.cells,x,y,z+.5f).x;
     int center=int(x+.5f)+int(y+.5f)*g.row+int(z+.5f)*g.plane;
     float a=__saturatef(base[center].w*.125f);
@@ -566,6 +582,7 @@ void fluidStep(Fluid& f,const Forces& force,SurfaceDeposit field) {
     }
     if(turbo&&g.R==8)pressureShape(g,g.R/2);
     int step=++f.frame;
+    s->fall=force.gravity*force.dt;
     float3 jitter=make_float3(phase(step*.754877666),phase(step*.569840296),phase(step*.43858));
     // On the other five steps, integrate directly in P2G. All markers still
     // run through FLIP each step, only the close-range repulsion is decimated.
@@ -646,7 +663,7 @@ void fluidExportVelocity(const Fluid& f,void* cudaDevicePtr,size_t rowPitchBytes
     // Match fluidStep's active dimensions and the offsets of all planes.
     if(s->turbo&&g.R==8)pressureShape(g,g.R/2);
     const dim3 block(32,4,1),grid((motionX+31)/32,(motionY+3)/4,motionZ);
-    exportVelocity<<<grid,block>>>(g,reinterpret_cast<const float2*>(s->sum),s->base,
+    exportVelocity<<<grid,block>>>(g,reinterpret_cast<const float2*>(s->sum),s->base,s->fall,
                                    static_cast<unsigned char*>(cudaDevicePtr),rowPitchBytes);
     check(cudaGetLastError(),"export velocity guide");
 }
