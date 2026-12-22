@@ -101,6 +101,13 @@ struct Run {
             else if(a==L"--height")h=std::stoi(val());
             else if(a==L"--balanced")opt.balanced=true;
             else if(a==L"--turbo"){opt.turbo=true;if(opt.tier<8)opt.tier=8;}
+            else if(a==L"--stride"){
+                auto value=val();
+                opt.stride=value==L"frame"?0.f:std::stof(value);
+                if(value!=L"frame"&&!(opt.stride>=1.f&&opt.stride<=8.f))
+                    throw std::runtime_error("Choose --stride frame or a value from 1 to 8.");
+            }
+            else if(a==L"--spacetime")opt.spacetime=true;
             else if(a==L"--vortex")vortex=true;
             else if(a==L"--particles")opt.dots=true;
             else if(a==L"--collision")opt.collision=true;
@@ -240,6 +247,13 @@ public:
             case 'T':s.turbo=s.tier!=8||!s.fast();s.tier=8;break;
             case 'F':case VK_F11:full();break;
             case 'H':hide=!hide;ui->close();break;
+            case 'K':
+                // Compare step lengths on the same wave.
+                if(s.stride==1.f){s.stride=2.f;s.spacetime=false;}
+                else if(s.stride!=0.f){s.stride=0.f;s.spacetime=true;}
+                else{s.stride=1.f;s.spacetime=false;}
+                say(s.stride==1.f?L"Normal steps":s.stride==2.f?L"2x steps":L"One step per 60 Hz frame, spatiotemporal FLIP");
+                break;
             case 'M':s.fill=56;break;
             case 'U':s.tier=5;break;
             case 'L':s.tier=8;break;

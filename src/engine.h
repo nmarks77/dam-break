@@ -23,6 +23,9 @@ static void cuCheck(cudaError_t e,const char* what){
     if(e!=cudaSuccess)throw std::runtime_error(std::string(what)+" - "+cudaGetErrorString(e));
 }
 static double stepSize(int r){return 1./(r<=1?64:r<=3?96:32*r);}
+// Relative length of a physics step. 0 asks for one step per 60 Hz frame.
+static double stepStride(int r,float stride){return stride>0?stride:std::max(1.,1./(60*stepSize(r)));}
+static double stepSize(int r,float stride){return stepSize(r)*stepStride(r,stride);}
 static int sweeps(const Settings& s){return s.fast() ? -1 : s.balanced ? (s.tier<3?12:s.tier<5?16:24) : 0;}
 
 struct Camera {
@@ -178,12 +181,13 @@ public:
     }
     Measurements draw(const Settings& o,View view,int steps,bool waitForGL){
         const double start=nowSec();
-        const double dt=stepSize(o.tier);
+        const double dt=stepSize(o.tier,o.stride);
         Measurements m;
         bool build=fresh||steps>0;
         if(build){
             cuCheck(cudaEventRecord(t[0]),"Starting physics");
             force.gravity=375.f*o.gravity*.01f;force.iterations=sweeps(o);force.dt=float(dt);
+            force.stride=float(stepStride(o.tier,o.stride));force.offsets=force.follow=o.spacetime;
             SurfaceDeposit deposit{};
             for(int i=0;i<steps;i++){
                 if(spin){

@@ -521,7 +521,8 @@ static void benchmark(const Run& run,Window& w){
        <<"    "<<(w.s.fast()?"Turbo":w.s.balanced?"Balanced":"Full")<<"    "<<(w.s.dots?"Particles":"Surface")
        <<"    "<<(w.s.collision?"Collision":"Single")<<(run.wave?" + wave":"")<<(run.pick?" + splash":"")<<(run.vortex?" + vortex":"")<<"\n"
        <<"One complete physics step per frame. GPU synchronized. Excludes initialization, UI, presentation and capture.\n"
-       <<run.warmup<<" warmup frames    "<<run.frames<<" measured frames    "<<stepSize(w.s.tier)*1000<<" ms simulated per step\n"<<std::flush;
+       <<run.warmup<<" warmup frames    "<<run.frames<<" measured frames    "<<stepSize(w.s.tier,w.s.stride)*1000<<" ms simulated per step    "
+       <<stepStride(w.s.tier,w.s.stride)<<"x step"<<(w.s.spacetime?" + spatiotemporal FLIP":"")<<"\n"<<std::flush;
     Measurements total;
     std::vector<double> times;
     for(int i=-run.warmup;i<run.frames;i++){
@@ -535,7 +536,7 @@ static void benchmark(const Run& run,Window& w){
     }
     double n=run.frames;
     w.stats.physicsMs=total.physics/n;w.stats.surfaceMs=total.surface/n;w.stats.renderMs=total.render/n;
-    w.stats.fps=1000*n/total.whole;w.stats.ratio=w.stats.fps*stepSize(w.s.tier);
+    w.stats.fps=1000*n/total.whole;w.stats.ratio=w.stats.fps*stepSize(w.s.tier,w.s.stride);
     std::sort(times.begin(),times.end());
     log<<"Mean ms   physics "<<w.stats.physicsMs<<"   reconstruction "<<w.stats.surfaceMs
        <<"   rendering "<<w.stats.renderMs<<"   frame "<<total.whole/n<<"   frame p95 "<<times[size_t(ceil(.95*n))-1]<<"\n"
@@ -588,7 +589,7 @@ struct PlaybackTest {
         std::sort(frameTimes.begin(),frameTimes.end());
         log<<"Steps "<<steps<<"    Mean frame "<<elapsed*1000/run.frames<<" ms    Frame p95 "
            <<frameTimes[size_t(ceil(.95*run.frames))-1]<<" ms\n"
-           <<"Throughput "<<run.frames/elapsed<<" fps    Simulated seconds per wall second "<<steps*stepSize(e.tier())/elapsed<<"\n"
+           <<"Throughput "<<run.frames/elapsed<<" fps    Simulated seconds per wall second "<<steps*stepSize(e.tier(),w.s.stride)/elapsed<<"\n"
            <<"Spray "<<e.stats.spray<<"    Approx. GPU memory delta at initialization "<<e.vram<<" GiB\n";
         checkParticles(e,log);
         if(w.s.lighting.pathTrace&&!w.s.dots)verifyPaths(e,log,w.s.lighting,w.cam.make(w.width,w.height));
@@ -656,7 +657,8 @@ static void interactive(const Run& run,Window& w){
            s.lighting.traceScale!=applied.lighting.traceScale||
            s.lighting.dlss!=applied.lighting.dlss||s.lighting.rr!=applied.lighting.rr||
            s.lighting.spp!=applied.lighting.spp||s.lighting.bounces!=applied.lighting.bounces)resetRates();
-        if(s.playing!=applied.playing||s.balanced!=applied.balanced||s.speed!=applied.speed)resetRates();
+        if(s.playing!=applied.playing||s.balanced!=applied.balanced||s.speed!=applied.speed||
+           s.stride!=applied.stride||s.spacetime!=applied.spacetime)resetRates();
         if(!changing)applied=s;
         View v=w.cam.make(w.width,w.height);
         bool impulse=w.wave||w.vortex;
@@ -664,7 +666,7 @@ static void interactive(const Run& run,Window& w){
         if(w.wave){e.wave();w.wave=false;}
         if(w.vortex){e.vortex();w.vortex=false;}
         if(impulse){s.playing=applied.playing=true;hold=0;w.dirty=w.uiDirty=true;}
-        double dt=stepSize(e.tier()),delta=std::clamp(now-previous,0.,.15);previous=now;
+        double dt=stepSize(e.tier(),s.stride),delta=std::clamp(now-previous,0.,.15);previous=now;
         // Rotate in wall time. Pausing freezes both the water and light.
         // Manually repositioning a paused light does not advance the solver.
         if(s.playing&&s.lighting.orbit&&s.lighting.preset&&!changing){

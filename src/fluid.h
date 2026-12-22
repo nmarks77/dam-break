@@ -16,6 +16,9 @@ struct Forces {
     bool splash=false;
     float x=0,z=0;
     int iterations=0;  // 0 = full, positive = explicit sweep count, -1 = Turbo
+    float stride=1;    // dt relative to the tier's normal step, rescales per-step constants
+    bool offsets=false;// sample every marker at its own time within the step
+    bool follow=false; // move markers through the projected flow in short hops
 };
 void fluidCreate(Fluid& f, int R);
 void fluidReset(Fluid& f, int width, bool collision);

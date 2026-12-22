@@ -10,6 +10,8 @@ struct Settings {
     float speed=1;              // speed multiplier 0.25,0.5,1,2 etc.
     bool collision=false,dots=false,playing=true,loop=true;
     bool balanced=false,fullscreen=false,turbo=false;
+    float stride=1;             // physics step relative to the tier's normal one, 0 = 1/60 s
+    bool spacetime=false;       // spatiotemporal FLIP, meant for long steps
     Lighting lighting;
     bool fast()const{return tier>=10 || (turbo && tier==8);}
 };
